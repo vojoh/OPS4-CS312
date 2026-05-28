@@ -1,0 +1,28 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "minecraft.fullname" . }}-network-policy
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "minecraft.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "minecraft.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow Minecraft game traffic
+    - ports:
+        - port: 25565
+          protocol: TCP
+    # Allow RCON admin traffic
+    - ports:
+        - port: 25575
+          protocol: TCP
+  egress:
+    # Allow all outbound (DNS, ECR, S3, etc.)
+    - {}
+{{- end }}

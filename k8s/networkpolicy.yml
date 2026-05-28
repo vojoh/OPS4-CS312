@@ -1,0 +1,36 @@
+# Pod-level traffic restriction. Allows MC (25565) and RCON (25575)
+# inbound, permits all outbound (DNS, ECR pulls, S3 uploads).
+# Everything else inbound gets blocked.
+#
+# Note: k3s ships with Flannel which doesn't actually enforce
+# NetworkPolicies — you'd need Calico or Cilium for that. But the
+# policy is still valid and gets accepted by the API server. Think
+# of it as an extra layer on top of the Security Group.
+#
+# RCON (25575) isn't exposed at the SG level anyway, so even without
+# enforcement here it's not reachable from outside.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: minecraft-network-policy
+  namespace: minecraft
+  labels:
+    app: minecraft
+spec:
+  podSelector:
+    matchLabels:
+      app: minecraft
+  policyTypes:
+    - Ingress
+    - Egress
+
+  ingress:
+    - ports:
+        - port: 25565
+          protocol: TCP
+    - ports:
+        - port: 25575
+          protocol: TCP
+
+  egress:
+    - {}

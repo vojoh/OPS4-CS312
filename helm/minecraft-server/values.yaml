@@ -1,0 +1,55 @@
+# Helm values for the minecraft server chart
+
+namespace: minecraft
+
+image:
+  repository: 818216022992.dkr.ecr.us-east-1.amazonaws.com/minecraft-server
+  tag: mc-1.21.1-build1
+  pullPolicy: IfNotPresent
+
+server:
+  motd: "Johnny Vo - CS312"
+  version: "1.21.1"
+  eula: "TRUE"
+  enableRcon: "true"
+  rconPassword: "obsidian"
+
+service:
+  type: LoadBalancer
+  port: 25565
+
+persistence:
+  enabled: true
+  storageClass: local-path
+  accessMode: ReadWriteOnce
+  size: 10Gi
+
+resources:
+  requests:
+    memory: "512Mi"
+    cpu: "250m"
+  limits:
+    memory: "1536Mi"
+    cpu: "1000m"
+
+probes:
+  startup:
+    tcpSocket:
+      port: 25565
+    failureThreshold: 30
+    periodSeconds: 10
+  liveness:
+    tcpSocket:
+      port: 25565
+    periodSeconds: 60
+    failureThreshold: 3
+    timeoutSeconds: 5
+  readiness:
+    tcpSocket:
+      port: 25565
+    periodSeconds: 10
+    failureThreshold: 3
+    timeoutSeconds: 5
+
+networkPolicy:
+  enabled: true

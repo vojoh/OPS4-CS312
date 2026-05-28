@@ -1,0 +1,18 @@
+# Uses k3s default local-path storage class (stores on the node's disk).
+# Good enough for single-node — the PV would be tied to this node
+# either way, even with EBS CSI. We back up to S3 so data loss
+# on instance termination is covered.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: minecraft-data
+  namespace: minecraft
+  labels:
+    app: minecraft
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 10Gi

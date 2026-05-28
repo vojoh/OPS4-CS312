@@ -1,0 +1,19 @@
+# LoadBalancer type — k3s ServiceLB (klipper-lb) binds 25565 directly
+# on the host so players connect on the standard port.
+# NodePort would force some random high port, and Ingress is for HTTP.
+apiVersion: v1
+kind: Service
+metadata:
+  name: minecraft
+  namespace: minecraft
+  labels:
+    app: minecraft
+spec:
+  type: LoadBalancer
+  selector:
+    app: minecraft
+  ports:
+    - name: minecraft
+      port: 25565
+      targetPort: 25565
+      protocol: TCP

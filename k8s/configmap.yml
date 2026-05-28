@@ -1,0 +1,13 @@
+# Non-sensitive server settings (same env vars from the docker-compose)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: minecraft-config
+  namespace: minecraft
+  labels:
+    app: minecraft
+data:
+  EULA: "TRUE"
+  VERSION: "1.21.1"
+  MOTD: "Johnny Vo - CS312"
+  ENABLE_RCON: "true"

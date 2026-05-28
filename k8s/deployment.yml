@@ -1,0 +1,85 @@
+# Using Deployment (not StatefulSet) because on single-node k3s with a
+# local-path PVC, StatefulSet just adds complexity (ordered naming, headless
+# service) without any real benefit — only one pod can mount the PVC anyway.
+# Recreate strategy so the old pod drops the volume before the new one starts.
+#
+# Probes:
+#   startupProbe — MC takes 1-3 min to load a world. 30 retries * 10s = 5 min
+#                  window before k8s gives up. Prevents liveness from killing
+#                  the pod during JVM warmup.
+#   livenessProbe — checks every 60s after startup. Catches hung JVM.
+#   readinessProbe — faster check (10s) to control service traffic.
+#   All use tcpSocket on 25565. Not as strong as a real health endpoint
+#   but itzg/minecraft-server doesn't expose one, so this is what we've got.
+#
+# Resources:
+#   t3.small = 2 GiB total. Giving MC up to 1536Mi leaves ~500Mi for k3s/OS.
+#   CPU request is low (250m) since MC is mostly single-threaded.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minecraft
+  namespace: minecraft
+  labels:
+    app: minecraft
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: minecraft
+  template:
+    metadata:
+      labels:
+        app: minecraft
+    spec:
+      containers:
+        - name: minecraft
+          image: 818216022992.dkr.ecr.us-east-1.amazonaws.com/minecraft-server:mc-1.21.1-build1
+          ports:
+            - containerPort: 25565
+              name: minecraft
+              protocol: TCP
+            - containerPort: 25575
+              name: rcon
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: minecraft-config
+            - secretRef:
+                name: minecraft-secret
+          volumeMounts:
+            - name: minecraft-data
+              mountPath: /data
+
+          startupProbe:
+            tcpSocket:
+              port: 25565
+            failureThreshold: 30
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 25565
+            periodSeconds: 60
+            failureThreshold: 3
+            timeoutSeconds: 5
+          readinessProbe:
+            tcpSocket:
+              port: 25565
+            periodSeconds: 10
+            failureThreshold: 3
+            timeoutSeconds: 5
+
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "1536Mi"
+              cpu: "1000m"
+
+      volumes:
+        - name: minecraft-data
+          persistentVolumeClaim:
+            claimName: minecraft-data

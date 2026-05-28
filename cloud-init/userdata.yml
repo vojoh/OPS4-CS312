@@ -1,0 +1,87 @@
+#cloud-config
+# Bootstrap k3s + AWS CLI on first boot
+# Replaces the docker install from ops3
+
+package_update: true
+package_upgrade: true
+
+packages:
+  - apt-transport-https
+  - ca-certificates
+  - curl
+  - gnupg
+  - lsb-release
+  - unzip
+  - jq
+  - nmap
+
+runcmd:
+  # AWS CLI v2
+  - curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+  - unzip -q /tmp/awscliv2.zip -d /tmp
+  - /tmp/aws/install
+  - rm -rf /tmp/aws /tmp/awscliv2.zip
+
+  # Install k3s (single node, makes kubeconfig readable without sudo)
+  - curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--write-kubeconfig-mode 644" sh -
+
+  # Wait for k3s
+  - |
+    for i in $(seq 1 30); do
+      if kubectl get nodes >/dev/null 2>&1; then
+        echo "k3s is ready"
+        break
+      fi
+      echo "Waiting for k3s... attempt ${i}/30"
+      sleep 5
+    done
+
+  # Set up ECR credential provider so containerd can pull private images
+  # using the IAM instance profile (no hardcoded keys)
+  - mkdir -p /usr/local/bin
+  - mkdir -p /etc/rancher/k3s
+
+  - |
+    curl -fsSL "https://amazon-eks.s3.us-west-2.amazonaws.com/1.29.3/2024-04-19/bin/linux/amd64/ecr-credential-provider" -o /usr/local/bin/ecr-credential-provider
+    chmod +x /usr/local/bin/ecr-credential-provider
+
+  - |
+    cat > /etc/rancher/k3s/ecr-credential-provider-config.yaml << 'EOF'
+    apiVersion: kubelet.config.k8s.io/v1
+    kind: CredentialProviderConfig
+    providers:
+      - name: ecr-credential-provider
+        matchImages:
+          - "*.dkr.ecr.*.amazonaws.com"
+          - "*.dkr.ecr.*.amazonaws.com.cn"
+          - "*.dkr.ecr-fips.*.amazonaws.com"
+        defaultCacheDuration: "12h"
+        apiVersion: credentialprovider.kubelet.k8s.io/v1
+    EOF
+
+  # Tell k3s to use the credential provider
+  - |
+    cat > /etc/rancher/k3s/config.yaml << 'EOF'
+    kubelet-arg:
+      - "image-credential-provider-config=/etc/rancher/k3s/ecr-credential-provider-config.yaml"
+      - "image-credential-provider-bin-dir=/usr/local/bin"
+    EOF
+
+  - systemctl restart k3s
+
+  # Wait for k3s to come back up after restart
+  - |
+    for i in $(seq 1 30); do
+      if kubectl get nodes >/dev/null 2>&1; then
+        echo "k3s restarted and ready"
+        break
+      fi
+      echo "Waiting for k3s restart... attempt ${i}/30"
+      sleep 5
+    done
+
+  # Data directory for world persistence
+  - mkdir -p /opt/minecraft/data
+  - chown -R 1000:1000 /opt/minecraft/data
+
+  - touch /var/lib/cloud/instance/boot-finished-custom
